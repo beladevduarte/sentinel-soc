@@ -1,0 +1,9 @@
+cidr,city,country,lat,lon
+10.0.0.0/8,Rede interna (Sao Paulo),BR,-23.5505,-46.6333
+172.16.0.0/12,Rede interna (Sao Paulo),BR,-23.5505,-46.6333
+192.168.0.0/16,Rede interna (Sao Paulo),BR,-23.5505,-46.6333
+198.51.100.0/25,Sao Paulo,BR,-23.5505,-46.6333
+198.51.100.128/25,Campinas,BR,-22.9099,-47.0626
+192.0.2.0/24,Lisboa,PT,38.7223,-9.1393
+203.0.113.0/25,Moscou,RU,55.7558,37.6173
+203.0.113.128/25,Singapura,SG,1.3521,103.8198

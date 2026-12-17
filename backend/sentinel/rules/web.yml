@@ -1,0 +1,45 @@
+id: WEB-001
+title: Scanner de vulnerabilidade identificado
+description: User-Agent de ferramentas automáticas de varredura.
+severity: medium
+tactic: reconnaissance
+mitre: [T1595.002]
+detection:
+  selection:
+    action: http_request
+    extra.user_agent|contains: [sqlmap, nikto, nuclei, wpscan, masscan, zgrab, gobuster, dirbuster]
+  condition: selection
+---
+id: WEB-002
+title: Tentativa de SQL injection
+severity: high
+tactic: initial-access
+mitre: [T1190]
+detection:
+  selection:
+    action: http_request
+    extra.path|re: "(union(%20|\\+|\\s)+select|'(%20|\\+|\\s)*or(%20|\\+|\\s)+'?1'?=|sleep\\(\\d+\\)|information_schema)"
+  condition: selection
+---
+id: WEB-003
+title: Path traversal ou leitura de arquivo sensível
+severity: high
+tactic: initial-access
+mitre: [T1190]
+detection:
+  selection:
+    action: http_request
+    extra.path|re: '(\.\./|%2e%2e%2f|/etc/passwd|win\.ini|/\.env|/\.git/)'
+  condition: selection
+---
+id: WEB-004
+title: Acesso a painel administrativo exposto
+severity: low
+tactic: discovery
+mitre: [T1595.003]
+detection:
+  selection:
+    action: http_request
+    extra.path|startswith: [/wp-admin, /phpmyadmin, /admin, /actuator, /server-status]
+    extra.status|lte: 399
+  condition: selection

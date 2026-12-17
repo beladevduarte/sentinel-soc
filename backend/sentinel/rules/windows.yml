@@ -1,0 +1,71 @@
+id: WIN-001
+title: Log de auditoria do Windows apagado
+description: EventID 1102. Apagar o log de segurança é clássico de quem quer esconder rastros.
+severity: critical
+tactic: defense-evasion
+mitre: [T1070.001]
+detection:
+  selection:
+    action: audit_log_cleared
+  condition: selection
+---
+id: WIN-002
+title: Conta criada no Windows
+severity: medium
+tactic: persistence
+mitre: [T1136.001]
+detection:
+  selection:
+    source: windows
+    action: user_created
+  condition: selection
+---
+id: WIN-003
+title: Membro adicionado a grupo de administradores
+severity: high
+tactic: privilege-escalation
+mitre: [T1098]
+detection:
+  selection:
+    source: windows
+    action: group_member_added
+    extra.privileged: true
+  condition: selection
+---
+id: WIN-004
+title: PowerShell com comando codificado
+description: -EncodedCommand esconde o script em base64; é muito usado por loaders.
+severity: high
+tactic: execution
+mitre: [T1059.001, T1027]
+detection:
+  process:
+    process|endswith: [powershell.exe, pwsh.exe]
+  encoded:
+    extra.command|re: '\s-(e|en|enc|enco|encod|encode|encoded|encodedcommand)\s'
+  condition: process and encoded
+---
+id: WIN-005
+title: Serviço instalado
+description: EventID 7045. Serviço novo é forma comum de persistência e movimento lateral (PsExec).
+severity: medium
+tactic: persistence
+mitre: [T1543.003]
+detection:
+  selection:
+    action: service_installed
+  condition: selection
+---
+id: WIN-006
+title: Logon RDP de fora da rede interna
+severity: medium
+tactic: initial-access
+mitre: [T1021.001]
+detection:
+  selection:
+    source: windows
+    action: login_success
+    extra.logon_type: 10
+  internal:
+    src_ip|cidr: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+  condition: selection and not internal

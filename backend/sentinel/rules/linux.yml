@@ -1,0 +1,73 @@
+id: LNX-001
+title: Login SSH direto como root
+description: Acesso remoto com a conta root. Boa prática é desabilitar PermitRootLogin e usar sudo.
+severity: high
+tactic: initial-access
+mitre: [T1078.003]
+detection:
+  selection:
+    action: login_success
+    user: root
+    extra.service: ssh
+  condition: selection
+---
+id: LNX-002
+title: Conta local criada
+description: Criação de usuário fora de um processo de provisionamento pode ser persistência.
+severity: medium
+tactic: persistence
+mitre: [T1136.001]
+detection:
+  selection:
+    action: user_created
+  condition: selection
+---
+id: LNX-003
+title: Usuário adicionado a grupo privilegiado
+description: Entrada em sudo, wheel, docker ou admin dá controle total da máquina.
+severity: high
+tactic: privilege-escalation
+mitre: [T1098]
+detection:
+  selection:
+    action: group_member_added
+    extra.privileged: true
+  condition: selection
+---
+id: LNX-004
+title: Shell interativo aberto via sudo
+description: sudo para bash, sh ou su abre um shell root sem trilha de comandos.
+severity: medium
+tactic: privilege-escalation
+mitre: [T1548.003]
+detection:
+  selection:
+    action: sudo
+    extra.command|re: '(^|/)(ba|z|da)?sh$|(^|/)su(\s|$)'
+  filter_automation:
+    user: [ansible, svc-ci]
+  condition: selection and not filter_automation
+---
+id: LNX-005
+title: sudo negado
+description: Tentativa de uso de sudo por quem não está no sudoers.
+severity: low
+tactic: privilege-escalation
+mitre: [T1548.003]
+detection:
+  selection:
+    action: sudo_denied
+  condition: selection
+---
+id: LNX-006
+title: Comando de download e execução via sudo
+description: curl ou wget redirecionado para shell é padrão de instalação de malware.
+severity: high
+tactic: execution
+mitre: [T1059.004, T1105]
+detection:
+  download:
+    extra.command|contains: [curl, wget]
+  pipe:
+    extra.command|re: '\|\s*(ba)?sh'
+  condition: download and pipe

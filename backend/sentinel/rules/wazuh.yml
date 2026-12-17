@@ -1,0 +1,23 @@
+id: WZH-001
+title: Alerta crítico do Wazuh
+description: Alertas de nível 12 ou mais do Wazuh entram direto como incidente em potencial.
+severity: high
+tactic: ""
+detection:
+  selection:
+    source: wazuh
+    extra.wazuh_level|gte: 12
+  condition: selection
+---
+id: WZH-002
+title: Integridade de arquivo alterada em diretório do sistema
+description: FIM do Wazuh (syscheck) detectou mudança em /etc, /bin ou /usr/bin.
+severity: medium
+tactic: persistence
+mitre: [T1543]
+detection:
+  selection:
+    source: wazuh
+    extra.groups: syscheck
+    extra.full_log|re: '(/etc/|/bin/|/usr/bin/|/usr/sbin/)'
+  condition: selection
