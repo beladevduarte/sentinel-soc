@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sentinel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel}
+      POSTGRES_DB: sentinel
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinel"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      SENTINEL_DATABASE_URL: postgresql+psycopg://sentinel:${POSTGRES_PASSWORD:-sentinel}@db:5432/sentinel
+      SENTINEL_INGEST_TOKEN: ${SENTINEL_INGEST_TOKEN:?defina no .env}
+      SENTINEL_ANALYST_TOKEN: ${SENTINEL_ANALYST_TOKEN:?defina no .env}
+      SENTINEL_CORS: http://localhost:4200
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  web:
+    build: ./frontend
+    depends_on: [api]
+    ports:
+      - "4200:80"
+
+  # Wazuh manager opcional: docker compose --profile wazuh up
+  # Os agentes Wazuh das máquinas apontam para a porta 1514; os alertas de nível
+  # 7+ chegam ao Sentinel pela integração custom-sentinel.
+  wazuh:
+    profiles: ["wazuh"]
+    image: wazuh/wazuh-manager:4.14.1
+    hostname: wazuh-manager
+    volumes:
+      - ./wazuh/custom-sentinel:/var/ossec/integrations/custom-sentinel:ro
+    ports:
+      - "1514:1514"
+      - "1515:1515"
+    depends_on: [api]
+
+volumes:
+  pgdata:
