@@ -1,0 +1,14 @@
+line-length = 110
+target-version = "py312"
+extend-exclude = ["frontend"]
+
+[lint]
+select = ["E", "F", "B", "UP", "S"]
+# S311: random só gera dados de demonstração. B008: Depends/Header do FastAPI.
+ignore = ["E501", "S311", "B008"]
+
+[lint.per-file-ignores]
+"backend/tests/*" = ["S", "B"]
+# Agente e simulador recebem a URL da API por parâmetro, de propósito.
+"agent/*" = ["S310"]
+"simulator/*" = ["S310"]
