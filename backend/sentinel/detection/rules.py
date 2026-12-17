@@ -153,13 +153,13 @@ def parse_condition(text: str, names: set[str]) -> Any:
         return node
 
     def factor() -> Any:
-        token = peek()
-        if token is None:
+        tok = peek()
+        if tok is None:
             raise RuleError("condição terminou cedo")
-        if token == "not":
+        if tok == "not":
             take()
             return ("not", factor())
-        if token == "(":
+        if tok == "(":
             take()
             node = expr()
             if take() != ")":
