@@ -165,6 +165,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         incident = db.scalars(
             select(Incident).where(Incident.id == incident_id)
             .options(selectinload(Incident.alerts), selectinload(Incident.notes))
+            # A sessão mantém o incidente carregado antes do commit; sem isso as
+            # anotações recém-gravadas não aparecem na resposta.
+            .execution_options(populate_existing=True)
         ).first()
         if incident is None:
             raise HTTPException(404, "incidente não encontrado")
