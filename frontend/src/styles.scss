@@ -1,0 +1,62 @@
+:root {
+  --bg: #0e1013;
+  --panel: #14171c;
+  --panel-2: #1a1e24;
+  --hover: #1c2027;
+  --line: #262b33;
+  --text: #d9dce1;
+  --muted: #8b919c;
+  --accent: #f2a93b;
+  --ok: #4cc38a;
+  --sev-low: #6f9fd8;
+  --sev-medium: #e0b341;
+  --sev-high: #f07b3f;
+  --sev-critical: #ff4f61;
+  --sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  color-scheme: dark;
+}
+
+.sev-low { --sev: var(--sev-low); }
+.sev-medium { --sev: var(--sev-medium); }
+.sev-high { --sev: var(--sev-high); }
+.sev-critical { --sev: var(--sev-critical); }
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+
+a { color: var(--accent); }
+
+h1 { font-size: 20px; font-weight: 600; margin: 0; }
+h2 { font-size: 12px; font-weight: 500; margin: 0 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-family: var(--mono); }
+
+.page-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.page-head p { margin: 4px 0 0; color: var(--muted); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); padding: 16px; min-width: 0; }
+
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.muted { color: var(--muted); }
+
+table.grid { width: 100%; border-collapse: collapse; }
+table.grid th { text-align: left; font: 500 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.grid td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.grid tr.click { cursor: pointer; }
+table.grid tr.click:hover td { background: var(--hover); }
+
+input, select, textarea, button { font: inherit; color: inherit; }
+input, select, textarea { background: var(--bg); border: 1px solid var(--line); padding: 7px 10px; outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+.btn { background: var(--panel-2); border: 1px solid var(--line); padding: 7px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #1a1205; font-weight: 600; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+
+.tag { display: inline-block; font: 11.5px var(--mono); padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); margin: 0 4px 4px 0; text-decoration: none; }
+a.tag:hover { color: var(--text); border-color: var(--muted); }
+
+.empty { padding: 28px; text-align: center; color: var(--muted); }
