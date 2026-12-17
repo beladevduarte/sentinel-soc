@@ -1,6 +1,158 @@
 # Sentinel SOC
 
-Centro de operações de segurança em miniatura: coleta de logs, detecção de
-invasões e comportamento anormal, gestão de incidentes e painel em tempo real.
+Centro de operações de segurança em miniatura: coleta logs de servidores Linux,
+Windows, nginx e Wazuh, detecta tentativas de invasão e comportamento anormal,
+agrupa os alertas em incidentes e dá ao analista um painel em tempo real para
+investigar e registrar a resposta.
 
-Python (FastAPI) · PostgreSQL · Angular · Wazuh · Docker
+**Stack:** Python (FastAPI, SQLAlchemy) · PostgreSQL · Angular 22 · Wazuh · Docker
+
+## O que o sistema faz
+
+| Etapa | Como |
+|---|---|
+| **Coleta** | Agente próprio em Python (só biblioteca padrão) acompanha `auth.log` e logs do nginx com retomada após reinício e detecção de rotação. Integração `custom-sentinel` recebe os alertas do Wazuh. Eventos do Windows chegam em JSON (Winlogbeat, NXLog). |
+| **Normalização** | Cada fonte vira o mesmo formato de evento (`action`, `user`, `src_ip`, `host`...). Regra nova não precisa saber de onde o log veio. |
+| **Assinaturas** | Regras em YAML num subconjunto do formato **Sigma**: modificadores `contains`, `re`, `cidr`, `gte`, condição com `and`/`or`/`not`/parênteses. 18 regras prontas para Linux, Windows, web e Wazuh. |
+| **Correlação** | Força bruta por IP, *password spraying*, login bem-sucedido logo após força bruta, viagem impossível (distância geográfica / tempo entre logins) e acesso fora do expediente. |
+| **Anomalia** | Primeiro acesso de um usuário a partir de um IP depois de um período de aprendizado, e volume de eventos de um host muito acima da média das últimas 24 h (*z-score*). |
+| **Incidentes** | Alertas que compartilham IP, usuário ou host viram um incidente. Quando o mesmo incidente passa por três táticas do MITRE ATT&CK (ex.: reconhecimento → acesso inicial → execução), a severidade sobe sozinha. |
+| **Resposta** | Fluxo de status com transições validadas (novo → triagem → investigação → contido → resolvido), responsável, anotações e resolução obrigatória para fechar. Relatório em Markdown com linha do tempo. |
+| **Painel** | Feed de alertas ao vivo por Server-Sent Events, alertas por hora, entidades de maior risco, técnicas ATT&CK observadas e MTTR. |
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  subgraph Fontes
+    L[Servidores Linux<br/>auth.log, sudo, useradd]
+    N[nginx<br/>access.log]
+    W[Windows<br/>Security / Sysmon]
+    Z[Wazuh manager]
+  end
+  L & N -->|agente| I
+  W -->|Winlogbeat JSON| I
+  Z -->|custom-sentinel| I
+  I[/API de ingestão/] --> P[Normalização]
+  P --> R[Regras Sigma]
+  P --> C[Correlação e anomalia]
+  R & C --> A[(PostgreSQL)]
+  A --> G[Agrupamento em incidentes]
+  G -->|SSE| D[Painel Angular]
+```
+
+As janelas de correlação são consultadas no banco, não guardadas em memória:
+o resultado é o mesmo se a API reiniciar no meio de um ataque ou se houver mais
+de uma réplica recebendo eventos.
+
+## Catálogo de detecções
+
+| ID | Detecção | ATT&CK |
+|---|---|---|
+| COR-001 | Força bruta: 10 falhas do mesmo IP em 5 min | T1110.001 |
+| COR-002 | Password spraying: 5 contas diferentes do mesmo IP em 10 min | T1110.003 |
+| COR-003 | Login válido de um IP com 5+ falhas nos 15 min anteriores | T1110, T1078 |
+| COR-004 | Viagem impossível: velocidade entre dois logins acima de 900 km/h | T1078 |
+| COR-005 | Login fora do expediente (com lista de contas de serviço liberadas) | T1078 |
+| ANM-001 | Primeiro acesso do usuário a partir de um IP (após 10 logins de histórico) | T1078 |
+| ANM-002 | Volume do host com z-score ≥ 4 sobre as últimas 24 h | — |
+| LNX-001..006 | Root via SSH, conta criada, grupo privilegiado, shell via sudo, sudo negado, `curl \| sh` | T1078.003, T1136.001, T1098, T1548.003, T1059.004 |
+| WIN-001..006 | Log de auditoria apagado, conta criada, admin adicionado, PowerShell codificado, serviço instalado, RDP externo | T1070.001, T1136.001, T1098, T1059.001, T1543.003, T1021.001 |
+| WEB-001..004 | Scanner (sqlmap, nuclei...), SQL injection, path traversal, painel administrativo exposto | T1595, T1190 |
+| WZH-001..002 | Alerta do Wazuh nível 12+, integridade de arquivo em diretórios do sistema | — |
+
+Os limites são configuráveis por variável de ambiente (`SENTINEL_BF_THRESHOLD`,
+`SENTINEL_TRAVEL_KMH`, `SENTINEL_HOURS_START`...). Veja `backend/sentinel/config.py`.
+
+### Escrevendo uma regra
+
+```yaml
+id: LNX-006
+title: Comando de download e execução via sudo
+severity: high
+tactic: execution
+mitre: [T1059.004, T1105]
+detection:
+  download:
+    extra.command|contains: [curl, wget]
+  pipe:
+    extra.command|re: '\|\s*(ba)?sh'
+  condition: download and pipe
+```
+
+Basta salvar em `backend/sentinel/rules/`. A API recusa subir com regra
+inválida (condição mal formada, seleção inexistente, id repetido), e o teste
+`test_all_bundled_rules_load` pega o erro antes do merge.
+
+## Rodando
+
+```bash
+cp .env.example .env          # troque os tokens
+docker compose up --build     # API em :8000, painel em :4200
+python simulator/simulate.py --token <SENTINEL_INGEST_TOKEN>
+```
+
+Entre no painel com qualquer nome e o `SENTINEL_ANALYST_TOKEN`. O simulador
+envia 14 dias de acessos normais (para o aprendizado de comportamento) e depois
+um ataque completo: varredura web, spraying e força bruta no SSH, login com a
+senha descoberta, `curl | bash`, conta nova no grupo sudo, viagem impossível e,
+no Windows, PowerShell codificado e log de segurança apagado. Todos os IPs são
+de faixas de documentação (RFC 5737).
+
+Sem Docker:
+
+```bash
+cd backend && pip install -r requirements-dev.txt
+uvicorn sentinel.main:app --reload            # SQLite local, sem tokens
+cd ../frontend && npm ci && npm start
+```
+
+### Coletando de servidores reais
+
+```bash
+python agent/sentinel_agent.py --url https://soc.exemplo --token $TOKEN \
+  --watch /var/log/auth.log:syslog --watch /var/log/nginx/access.log:nginx
+```
+
+### Integrando o Wazuh
+
+`docker compose --profile wazuh up` sobe um Wazuh manager com o script
+`wazuh/custom-sentinel` montado em `/var/ossec/integrations`. Acrescente o
+bloco de `wazuh/ossec.conf.example` ao `ossec.conf` do manager (com o token de
+coleta) e reinicie. Alertas de nível 7 ou mais passam a chegar ao Sentinel,
+com o mapeamento ATT&CK que o próprio Wazuh já faz.
+
+## Segurança da própria ferramenta
+
+- Tokens separados para coletores e analistas, comparados em tempo constante.
+- O stream do painel não leva o token na URL: o painel troca o token por um
+  ticket de uso único que expira em 30 s (o `EventSource` do navegador não
+  envia cabeçalhos, e URL com segredo acaba em log de proxy).
+- Token do analista guardado em `sessionStorage`, não em `localStorage`.
+- Container da API roda com usuário sem privilégio; nginx com CSP e
+  `X-Frame-Options`.
+- Lotes de ingestão limitados a 5.000 itens.
+
+## Testes
+
+```bash
+cd backend && python -m pytest -q
+cd frontend && npx ng test --watch=false
+```
+
+O CI roda os testes, o lint (ruff com regras de segurança do Bandit) e um teste
+de fumaça que sobe a API contra um PostgreSQL de verdade, executa o simulador e
+confere se o ataque virou incidente crítico.
+
+## Limitações conhecidas
+
+- A geolocalização usa um CSV com faixas de demonstração. Em produção, troque
+  por uma exportação do GeoLite2 no mesmo formato (`SENTINEL_GEOIP_FILE`).
+- A correlação roda na mesma transação da ingestão. Para volumes altos, o
+  próximo passo é uma fila (Redis Streams ou Kafka) entre ingestão e detecção.
+- Sem retenção automática de eventos: configure particionamento por data no
+  PostgreSQL se for guardar meses de log.
+
+## Licença
+
+MIT
