@@ -3,9 +3,9 @@ name: backend
 on:
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "agent/**", "simulator/**", ".github/workflows/backend.yml"]
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "agent/**", "simulator/**", ".github/workflows/backend.yml"]
 
 permissions:
   contents: read
@@ -28,3 +28,51 @@ jobs:
         run: ruff check ..
       - name: Testes
         run: python -m pytest -q
+
+  postgres-smoke:
+    # Os testes usam SQLite; aqui a API sobe contra um PostgreSQL de verdade e
+    # recebe o ataque do simulador de ponta a ponta.
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sentinel
+          POSTGRES_PASSWORD: sentinel
+          POSTGRES_DB: sentinel
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sentinel"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      SENTINEL_DATABASE_URL: postgresql+psycopg://sentinel:sentinel@localhost:5432/sentinel
+      SENTINEL_INGEST_TOKEN: ci-coletor
+      SENTINEL_ANALYST_TOKEN: ci-analista
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt
+      - name: Subir a API
+        working-directory: backend
+        run: |
+          uvicorn sentinel.main:app --port 8000 > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && exit 0; sleep 1; done
+          cat api.log; exit 1
+      - name: Rodar o simulador
+        run: python simulator/simulate.py --url http://localhost:8000 --token ci-coletor --pause 0
+      - name: Conferir incidentes
+        run: |
+          curl -sf -H "Authorization: Bearer ci-analista" "localhost:8000/api/v1/incidents" > incidents.json
+          python - <<'EOF'
+          import json
+          incidents = json.load(open("incidents.json"))
+          print(f"{len(incidents)} incidentes")
+          for i in incidents:
+              print(f"  #{i['id']} {i['severity']:8} {i['title']}")
+          assert any(i["severity"] == "critical" for i in incidents), "nenhum incidente crítico"
+          EOF
+      - if: always()
+        run: cat backend/api.log

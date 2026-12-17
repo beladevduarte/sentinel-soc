@@ -1,0 +1,14 @@
+<!--
+  Trecho para o ossec.conf do Wazuh manager.
+  Envia ao Sentinel todo alerta de nível 7 ou mais. O nome precisa começar
+  com "custom-" e, desde a 4.7, alert_format json é obrigatório.
+-->
+<ossec_config>
+  <integration>
+    <name>custom-sentinel</name>
+    <hook_url>http://sentinel-api:8000/api/v1/ingest/wazuh</hook_url>
+    <api_key>TROQUE_PELO_SENTINEL_INGEST_TOKEN</api_key>
+    <level>7</level>
+    <alert_format>json</alert_format>
+  </integration>
+</ossec_config>

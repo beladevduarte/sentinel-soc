@@ -1,0 +1,31 @@
+#!/var/ossec/framework/python/bin/python3
+"""Integração do Wazuh com o Sentinel SOC.
+
+O integratord chama este script com: <arquivo_do_alerta> <api_key> <hook_url>.
+O alerta chega em JSON (alert_format json) e é repassado como veio para
+/api/v1/ingest/wazuh. Instale em /var/ossec/integrations/custom-sentinel com
+dono root:wazuh e permissão 750. Configuração em ossec.conf.example.
+"""
+
+import json
+import sys
+import urllib.request
+
+
+def main() -> int:
+    if len(sys.argv) < 4:
+        print("uso: custom-sentinel <alerta.json> <token> <url>", file=sys.stderr)
+        return 1
+    alert_file, token, hook_url = sys.argv[1], sys.argv[2], sys.argv[3]
+    with open(alert_file, encoding="utf-8") as fh:
+        alert = json.load(fh)
+    req = urllib.request.Request(
+        hook_url, data=json.dumps(alert).encode(), method="POST",
+        headers={"Content-Type": "application/json", "X-Sentinel-Token": token},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return 0 if resp.status < 300 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
