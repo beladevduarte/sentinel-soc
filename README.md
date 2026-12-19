@@ -1,11 +1,28 @@
 # Sentinel SOC
 
+[![backend](https://github.com/beladevduarte/sentinel-soc/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/beladevduarte/sentinel-soc/actions/workflows/backend.yml)
+[![frontend](https://github.com/beladevduarte/sentinel-soc/actions/workflows/frontend.yml/badge.svg?branch=main)](https://github.com/beladevduarte/sentinel-soc/actions/workflows/frontend.yml)
+
 Centro de operações de segurança em miniatura: coleta logs de servidores Linux,
 Windows, nginx e Wazuh, detecta tentativas de invasão e comportamento anormal,
 agrupa os alertas em incidentes e dá ao analista um painel em tempo real para
 investigar e registrar a resposta.
 
+> *A small security operations center: log collection, Sigma-style rules, attack correlation, anomaly detection and incident response in real time. Python, PostgreSQL, Angular and Wazuh.*
+
+**Demonstração online:** [beladevduarte.github.io/sentinel-soc](https://beladevduarte.github.io/sentinel-soc/). Abre no navegador, sem instalar nada: os alertas de um ataque do simulador vão chegando e dá para conduzir os incidentes.
+
+![Visão geral: eventos, alertas por hora, entidades de maior risco e alertas ao vivo](docs/telas/visao-geral.png)
+
 **Stack:** Python (FastAPI, SQLAlchemy) · PostgreSQL · Angular 22 · Wazuh · Docker
+
+## O problema
+
+Um ataque raramente aparece num alerta só. Uma varredura, dez senhas erradas, um login que deu certo e uma conta nova são quatro linhas soltas em logs diferentes. O Sentinel SOC junta essas linhas num incidente, mostra a ordem em que aconteceram e guarda o que foi feito a respeito.
+
+No ataque do simulador, os eventos viram 28 alertas e os alertas viram 5 incidentes. O principal começa na varredura do site e termina em execução como root:
+
+![Incidente com a linha do tempo do ataque, entidades envolvidas e a cadeia do ATT&CK](docs/telas/incidente.png)
 
 ## O que o sistema faz
 
@@ -143,6 +160,10 @@ cd frontend && npx ng test --watch=false
 O CI roda os testes, o lint (ruff com regras de segurança do Bandit) e um teste
 de fumaça que sobe a API contra um PostgreSQL de verdade, executa o simulador e
 confere se o ataque virou incidente crítico.
+
+### Demonstração online
+
+O painel publicado no GitHub Pages não tem servidor. As respostas foram gravadas da API por `backend/tools/gravar_demo.py`, que roda o simulador contra a aplicação real, e os horários são trazidos para agora. Para rodar localmente: `cd frontend && npx ng serve --configuration demo`.
 
 ## Limitações conhecidas
 
