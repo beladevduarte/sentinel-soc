@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Live, Session } from '../core/api';
+import { DEMO } from '../demo/demo-mode';
 import { Alert } from '../core/models';
 import { SevBadge } from '../shared/sev-badge';
 
@@ -35,7 +36,12 @@ import { SevBadge } from '../shared/sev-badge';
       </div>
     </aside>
 
-    <main><router-outlet /></main>
+    <main>
+      @if (demo) {
+        <p class="demo">Demonstração com um ataque do simulador, gravado da API. As mudanças somem ao recarregar. <a href="https://github.com/beladevduarte/sentinel-soc" target="_blank" rel="noopener">Código no GitHub</a></p>
+      }
+      <router-outlet />
+    </main>
 
     @if (toast(); as t) {
       <a class="toast" [class]="'toast sev-' + t.severity" [routerLink]="t.incident_id ? ['/incidentes', t.incident_id] : ['/alertas']"
@@ -46,6 +52,8 @@ import { SevBadge } from '../shared/sev-badge';
     }
   `,
   styles: `
+    .demo { margin: 0 0 18px; padding: 8px 12px; border: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    .demo a { color: var(--text); }
     :host { display: grid; grid-template-columns: 216px 1fr; min-height: 100vh; }
     .rail { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
       border-right: 1px solid var(--line); background: var(--panel); padding: 18px 0; }
@@ -70,9 +78,9 @@ import { SevBadge } from '../shared/sev-badge';
       border-left: 3px solid var(--sev); color: var(--text); text-decoration: none; animation: in .2s ease-out; }
     @keyframes in { from { transform: translateY(8px); opacity: 0; } }
     @media (max-width: 860px) {
-      :host { grid-template-columns: 1fr; }
+      :host { grid-template-columns: minmax(0, 1fr); }
       .rail { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px; }
-      .brand { padding: 0 10px 0 4px; } nav { flex-direction: row; overflow-x: auto; }
+      .brand { padding: 0 10px 0 4px; } nav { flex-direction: row; overflow-x: auto; min-width: 0; }
       nav a { border-left: 0; border-bottom: 2px solid transparent; padding: 8px 10px; }
       nav a.on { border-bottom-color: var(--accent); } .foot { display: none; }
       main { padding: 18px 14px 40px; }
@@ -80,6 +88,7 @@ import { SevBadge } from '../shared/sev-badge';
   `,
 })
 export class Shell implements OnInit {
+  protected readonly demo = DEMO;
   protected readonly live = inject(Live);
   protected readonly session = inject(Session);
   private readonly router = inject(Router);

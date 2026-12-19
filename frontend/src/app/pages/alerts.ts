@@ -92,7 +92,7 @@ import { SevBadge } from '../shared/sev-badge';
     dt { color: var(--muted); } dd { margin: 0; }
     pre { background: var(--bg); border: 1px solid var(--line); padding: 10px; font: 12px var(--mono); overflow: auto; margin: 0 0 18px; }
     .ev { font-size: 12px; padding: 5px 0; border-bottom: 1px dashed var(--line); word-break: break-word; }
-    @media (max-width: 1100px) { .layout.open { grid-template-columns: 1fr; } .detail { position: static; max-height: none; } }
+    @media (max-width: 1100px) { .layout.open { grid-template-columns: minmax(0, 1fr); } .detail { position: static; max-height: none; } }
   `,
 })
 export class AlertsPage implements OnInit {

@@ -27,6 +27,17 @@
               ],
               "outputHashing": "all"
             },
+            "demo": {
+              "baseHref": "/sentinel-soc/",
+              "outputPath": "dist/demo",
+              "fileReplacements": [
+                { "replace": "src/app/demo/demo-mode.ts", "with": "src/app/demo/demo-mode.demo.ts" }
+              ],
+              "assets": [
+                { "glob": "**/*", "input": "public" },
+                { "glob": "**/*", "input": "src/demo-data", "output": "demo-data" }
+              ]
+            },
             "development": { "optimization": false, "extractLicenses": false, "sourceMap": true }
           },
           "defaultConfiguration": "production"
@@ -35,7 +46,8 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": { "buildTarget": "web:build:production" },
-            "development": { "buildTarget": "web:build:development" }
+            "development": { "buildTarget": "web:build:development" },
+            "demo": { "buildTarget": "web:build:development,demo" }
           },
           "defaultConfiguration": "development",
           "options": { "proxyConfig": "proxy.conf.json" }

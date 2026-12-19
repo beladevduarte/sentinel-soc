@@ -60,3 +60,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 a.tag:hover { color: var(--text); border-color: var(--muted); }
 
 .empty { padding: 28px; text-align: center; color: var(--muted); }
+
+/* No celular a tabela rola sozinha; a página não. */
+@media (max-width: 860px) {
+  table { display: block; overflow-x: auto; }
+  main { overflow-wrap: anywhere; }
+  table, pre { overflow-wrap: normal; }
+  input, select { max-width: 100%; min-width: 0; }
+}
