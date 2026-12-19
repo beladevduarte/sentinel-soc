@@ -71,6 +71,10 @@ def attach_to_incident(db: Session, alert: Alert, merge_hours: int) -> tuple[Inc
         db.add(IncidentNote(incident_id=incident.id, kind="created",
                             text=f"Incidente aberto pelo alerta {alert.rule_id}."))
 
+    # Compara com os alertas, não com a severidade do incidente: ela pode ter subido pela
+    # progressão do ataque, e aí o alerta mais grave nunca daria o nome.
+    worst = max_severity("low", *db.scalars(
+        select(Alert.severity).where(Alert.incident_id == incident.id, Alert.id != alert.id)))
     alert.incident_id = incident.id
     entities = {k: list(v) for k, v in (incident.entities or {}).items()}
     for kind, value in (("ip", alert.src_ip), ("user", alert.user), ("host", alert.host)):
@@ -86,7 +90,7 @@ def attach_to_incident(db: Session, alert: Alert, merge_hours: int) -> tuple[Inc
         tactics.sort(key=lambda t: KILL_CHAIN.index(t) if t in KILL_CHAIN else 99)
     incident.tactics = tactics
 
-    if not created and SEVERITY_ORDER.index(alert.severity) > SEVERITY_ORDER.index(incident.severity):
+    if not created and SEVERITY_ORDER.index(alert.severity) > SEVERITY_ORDER.index(worst):
         incident.title = alert.title  # o alerta mais grave dá nome ao incidente
     severity = max_severity(incident.severity, alert.severity)
     # Três ou mais táticas diferentes no mesmo incidente indicam um ataque
