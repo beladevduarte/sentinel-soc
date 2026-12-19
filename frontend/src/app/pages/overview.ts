@@ -119,7 +119,7 @@ const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low'];
     .mitre { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
     .tech { display: flex; justify-content: space-between; padding: 8px 10px; color: var(--text); text-decoration: none;
       background: color-mix(in srgb, var(--sev-critical) calc(var(--w) * 45%), var(--panel-2)); border: 1px solid var(--line); }
-    @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } .row { grid-template-columns: 1fr; } }
+    @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } .row { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
 export class OverviewPage implements OnInit {

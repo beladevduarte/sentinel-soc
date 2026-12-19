@@ -78,9 +78,9 @@ import { SevBadge } from '../shared/sev-badge';
       border-left: 3px solid var(--sev); color: var(--text); text-decoration: none; animation: in .2s ease-out; }
     @keyframes in { from { transform: translateY(8px); opacity: 0; } }
     @media (max-width: 860px) {
-      :host { grid-template-columns: 1fr; }
+      :host { grid-template-columns: minmax(0, 1fr); }
       .rail { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px; }
-      .brand { padding: 0 10px 0 4px; } nav { flex-direction: row; overflow-x: auto; }
+      .brand { padding: 0 10px 0 4px; } nav { flex-direction: row; overflow-x: auto; min-width: 0; }
       nav a { border-left: 0; border-bottom: 2px solid transparent; padding: 8px 10px; }
       nav a.on { border-bottom-color: var(--accent); } .foot { display: none; }
       main { padding: 18px 14px 40px; }

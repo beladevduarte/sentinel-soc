@@ -124,7 +124,7 @@ type Entry = { ts: string; kind: 'alert' | 'note'; title: string; sub: string; s
     .chain { display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; }
     .chain span + span::before { content: '→ '; color: var(--muted); }
     .gap { margin-top: 16px; }
-    @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+    @media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
 export class IncidentDetail {
