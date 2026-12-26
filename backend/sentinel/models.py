@@ -36,6 +36,17 @@ class Event(Base):
     __table_args__ = (Index("ix_events_action_ts", "action", "ts"),)
 
 
+class ReceivedBatch(Base):
+    """Lotes já gravados, para um reenvio do agente não contar os mesmos eventos duas vezes."""
+
+    __tablename__ = "received_batches"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    events: Mapped[int] = mapped_column(Integer, default=0)
+    alerts: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Incident(Base):
     __tablename__ = "incidents"
 

@@ -44,10 +44,11 @@ export class Api {
     return this.http.get<T>(url, { headers: this.headers(), params: p });
   }
 
-  /** Confere o token antes de entrar: uma consulta barata que exige autenticação. */
+  /** Confere o token antes de entrar. Com token pessoal, o nome que vale é o do dono do token. */
   async check(): Promise<boolean> {
     try {
-      await firstValueFrom(this.get<Rule[]>('/api/v1/rules'));
+      const { name } = await firstValueFrom(this.get<{ name: string }>('/api/v1/me'));
+      this.session.login(this.session.token(), name);
       return true;
     } catch (err) {
       if (err instanceof HttpErrorResponse && err.status === 401) return false;

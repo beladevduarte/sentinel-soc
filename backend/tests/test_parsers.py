@@ -103,3 +103,27 @@ def test_wazuh_alert():
     assert ev.action == "login_failed"
     assert ev.extra["mitre"] == ["T1110"]
     assert ev.host == "web-02"
+
+
+def test_bsd_time_uses_the_server_offset():
+    ev = parse_syslog_line("Dec 17 09:00:00 web-01 sshd[1]: Invalid user x from 192.0.2.1",
+                           now=NOW, utc_offset_min=-180)
+    assert ev.ts == datetime(2026, 12, 17, 12, 0)  # 9h em São Paulo
+
+
+def test_bsd_new_year_is_decided_by_the_server_clock():
+    ev = parse_syslog_line("Dec 31 22:00:00 web-01 sshd[1]: Invalid user x from 192.0.2.1",
+                           now=datetime(2027, 1, 1, 1, 5), utc_offset_min=-180)
+    assert ev.ts == datetime(2027, 1, 1, 1, 0)
+
+
+def test_leap_day_read_in_the_following_year():
+    ev = parse_syslog_line("Feb 29 10:00:00 web-01 cron[5]: x", now=datetime(2029, 1, 10))
+    assert ev.ts == datetime(2028, 2, 29, 10, 0)
+
+
+def test_oversized_fields_are_cut_and_flagged():
+    ev = parse_nginx_line(f'203.0.113.50 - {"a" * 300} [17/Dec/2026:10:00:00 +0000] '
+                          '"GET / HTTP/1.1" 200 1 "-" "-"')
+    assert len(ev.user) == 128
+    assert ev.extra["truncated"] == ["user"]

@@ -1,10 +1,11 @@
+import os
 from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from sentinel.config import Settings
-from sentinel.db import Database
+from sentinel.db import Base, Database
 from sentinel.main import create_app
 from sentinel.models import utcnow
 from sentinel.pipeline import Pipeline
@@ -25,10 +26,14 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def database(settings) -> Database:
-    db = Database(settings.database_url)
+def database(settings):
+    # O SQLite não confere o tamanho das colunas. No CI a mesma suíte roda também no
+    # PostgreSQL, com SENTINEL_TEST_DATABASE_URL apontando para um banco descartável.
+    db = Database(os.getenv("SENTINEL_TEST_DATABASE_URL") or settings.database_url)
     db.create_all()
-    return db
+    yield db
+    Base.metadata.drop_all(db.engine)
+    db.engine.dispose()
 
 
 @pytest.fixture
