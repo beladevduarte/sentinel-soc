@@ -192,4 +192,4 @@ O painel publicado no GitHub Pages não tem servidor. As respostas foram gravada
 
 ## Licença
 
-MIT
+Todos os direitos reservados. O código está público para leitura e avaliação; para reutilizar, peça autorização. Veja o arquivo [LICENSE](LICENSE).
