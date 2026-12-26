@@ -9,10 +9,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sentinel.models import utcnow
+from sentinel.models import Event, utcnow
+
+# Tamanho de cada coluna de texto da tabela de eventos.
+LIMITS = {c.name: c.type.length for c in Event.__table__.columns if getattr(c.type, "length", None)}
 
 
 @dataclass
@@ -28,6 +31,20 @@ class NormalizedEvent:
     process: str = ""
     message: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # O conteúdo do log é escolhido por quem ataca. O PostgreSQL recusa texto maior que
+        # a coluna e o byte nulo, e um evento recusado derrubaria o lote inteiro.
+        cut = []
+        for name in (*LIMITS, "message"):
+            value = getattr(self, name).replace("\x00", "")
+            limit = LIMITS.get(name)
+            if limit and len(value) > limit:
+                value = value[:limit]
+                cut.append(name)
+            setattr(self, name, value)
+        if cut:
+            self.extra = {**self.extra, "truncated": cut}
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -77,22 +94,29 @@ def to_utc_naive(dt: datetime) -> datetime:
     return dt.astimezone(UTC).replace(tzinfo=None)
 
 
-def _bsd_ts(mon: str, day: str, time: str, now: datetime | None = None) -> datetime:
-    # O syslog BSD não traz o ano. Se a data cair no futuro, é do ano anterior
-    # (log de 31/12 lido em 01/01).
-    now = now or utcnow()
+def _bsd_ts(mon: str, day: str, time: str, now: datetime | None = None,
+            utc_offset_min: int = 0) -> datetime:
+    # O syslog BSD não traz ano nem fuso: a hora é a do relógio do servidor. Se a data
+    # cair no futuro, é do ano anterior (log de 31/12 lido em 01/01).
+    offset = timedelta(minutes=utc_offset_min)
+    local_now = (now or utcnow()) + offset
     hh, mm, ss = (int(p) for p in time.split(":"))
-    ts = datetime(now.year, MONTHS[mon], int(day), hh, mm, ss)
-    if (ts - now).days > 1:
-        ts = ts.replace(year=now.year - 1)
-    return ts
+    for year in (local_now.year, local_now.year - 1):
+        try:
+            ts = datetime(year, MONTHS[mon], int(day), hh, mm, ss)
+        except ValueError:
+            continue  # 29/02 fora de ano bissexto
+        if (ts - local_now).days <= 1:
+            return ts - offset
+    raise ValueError(f"data inválida no syslog: {mon} {day} {time}")
 
 
-def parse_syslog_line(line: str, now: datetime | None = None) -> NormalizedEvent | None:
+def parse_syslog_line(line: str, now: datetime | None = None,
+                      utc_offset_min: int = 0) -> NormalizedEvent | None:
     line = line.rstrip("\n")
     match = BSD_SYSLOG.match(line)
     if match:
-        ts = _bsd_ts(match["mon"], match["day"], match["time"], now)
+        ts = _bsd_ts(match["mon"], match["day"], match["time"], now, utc_offset_min)
     else:
         match = ISO_SYSLOG.match(line)
         if not match:

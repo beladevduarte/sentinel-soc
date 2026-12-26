@@ -9,7 +9,8 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, StreamingResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from sentinel import __version__
@@ -27,6 +28,15 @@ from sentinel.schemas import IncidentUpdate, IngestBatch, IngestResult, NoteIn
 
 log = logging.getLogger("sentinel")
 
+# O que um registro malformado pode causar num parser. Ele é contado e descartado, sem
+# levar junto o resto do lote.
+BAD_RECORD = (ValueError, TypeError, KeyError, AttributeError)
+
+
+def same_token(given: str, expected: str) -> bool:
+    # Em bytes: com texto, compare_digest falha se vier um caractere fora do ASCII.
+    return secrets.compare_digest(given.encode(), expected.encode())
+
 
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     settings = settings or default_settings
@@ -39,7 +49,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     async def lifespan(app: FastAPI):
         database.create_all()
         bus.bind(asyncio.get_running_loop())
-        if not settings.analyst_token:
+        if not settings.requires_analyst_token:
             log.warning("SENTINEL_ANALYST_TOKEN vazio: API de leitura aberta (modo desenvolvimento)")
         if not settings.ingest_token:
             log.warning("SENTINEL_INGEST_TOKEN vazio: ingestão aceita qualquer coletor")
@@ -58,16 +68,18 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     def analyst(authorization: str = Header(default=""),
                 x_analyst: str = Header(default="analista")) -> str:
-        if settings.analyst_token:
+        if settings.requires_analyst_token:
             token = authorization.removeprefix("Bearer ").strip()
-            if not secrets.compare_digest(token, settings.analyst_token):
+            # Token pessoal: o autor é o dono do token, e o nome do cabeçalho é ignorado.
+            for name, personal in settings.analysts.items():
+                if same_token(token, personal):
+                    return name[:128]
+            if not (settings.analyst_token and same_token(token, settings.analyst_token)):
                 raise HTTPException(401, "token de analista inválido")
         return x_analyst[:128] or "analista"
 
     def collector(x_sentinel_token: str = Header(default="")) -> None:
-        if settings.ingest_token and not secrets.compare_digest(
-            x_sentinel_token, settings.ingest_token
-        ):
+        if settings.ingest_token and not same_token(x_sentinel_token, settings.ingest_token):
             raise HTTPException(401, "token de coletor inválido")
 
     Analyst = Annotated[str, Depends(analyst)]
@@ -77,6 +89,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         return {"status": "ok", "version": __version__, "rules": len(pipeline.rules),
                 "stream_subscribers": bus.subscribers}
 
+    @app.get("/health/ready")
+    def ready(db: Db) -> dict[str, str]:
+        """Pode receber tráfego: além do processo, o banco responde."""
+        try:
+            db.execute(text("SELECT 1"))
+        except SQLAlchemyError as exc:
+            raise HTTPException(503, "banco de dados indisponível") from exc
+        return {"status": "ok"}
+
     # --- ingestão ---------------------------------------------------------------
 
     @app.post("/api/v1/ingest", response_model=IngestResult, dependencies=[Depends(collector)])
@@ -84,7 +105,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         parsed, skipped = [], 0
         if batch.format in ("syslog", "nginx"):
             for line in batch.lines:
-                ev = parse_syslog_line(line) if batch.format == "syslog" else parse_nginx_line(line, batch.host)
+                try:
+                    ev = (parse_syslog_line(line, utc_offset_min=batch.utc_offset_min)
+                          if batch.format == "syslog" else parse_nginx_line(line, batch.host))
+                except BAD_RECORD:
+                    ev = None
                 if ev is None:
                     skipped += 1
                     continue
@@ -97,16 +122,25 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             for record in batch.records:
                 try:
                     parsed.append(parser(record))
-                except (ValueError, TypeError, KeyError):
+                except BAD_RECORD:
                     skipped += 1
-        result = pipeline.ingest(db, parsed)
+        result = pipeline.ingest(db, parsed, batch.batch_id)
         return IngestResult(skipped=skipped, **result)
 
     @app.post("/api/v1/ingest/wazuh", response_model=IngestResult,
               dependencies=[Depends(collector)])
     def ingest_wazuh(alert: dict[str, Any], db: Db) -> IngestResult:
         """Recebe um alerta por chamada, como a integração `custom-sentinel` envia."""
-        return IngestResult(**pipeline.ingest(db, [parse_wazuh_alert(alert)]))
+        try:
+            event = parse_wazuh_alert(alert)
+        except BAD_RECORD as exc:
+            raise HTTPException(422, "alerta do Wazuh em formato inesperado") from exc
+        return IngestResult(**pipeline.ingest(db, [event]))
+
+    @app.get("/api/v1/me")
+    def me(who: Analyst) -> dict[str, str]:
+        """Nome que assina as ações deste token no histórico dos incidentes."""
+        return {"name": who}
 
     # --- consulta ---------------------------------------------------------------
 
@@ -275,7 +309,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.get("/api/v1/stream")
     async def stream(request: Request, ticket: str = "") -> StreamingResponse:
-        if settings.analyst_token and not tickets.redeem(ticket):
+        if settings.requires_analyst_token and not tickets.redeem(ticket):
             raise HTTPException(401, "ticket inválido ou expirado")
         queue = bus.subscribe()
 

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import asdict
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from sentinel.config import Settings
@@ -14,8 +16,11 @@ from sentinel.detection.correlation import AlertCandidate, Correlator
 from sentinel.detection.geo import GeoIP
 from sentinel.detection.rules import Rule, load_rules
 from sentinel.incidents import attach_to_incident
-from sentinel.models import Alert, Event
+from sentinel.models import Alert, Event, ReceivedBatch, utcnow
 from sentinel.parsers import NormalizedEvent
+
+# Depois disso o agente já desistiu do reenvio ou foi reiniciado.
+BATCH_MEMORY = timedelta(days=7)
 
 Publisher = Callable[[str, dict[str, Any]], None]
 
@@ -38,7 +43,14 @@ class Pipeline:
         self.correlator = Correlator(settings, GeoIP(settings.geoip_file))
         self.publish: Publisher = publish or (lambda kind, payload: None)
 
-    def ingest(self, db: Session, events: Iterable[NormalizedEvent]) -> dict[str, int]:
+    def ingest(self, db: Session, events: Iterable[NormalizedEvent],
+               batch_id: str = "") -> dict[str, Any]:
+        batch = None
+        if batch_id:
+            batch, previous = self._claim_batch(db, batch_id)
+            if previous:
+                return {"events": previous.events, "alerts": previous.alerts, "duplicate": True}
+
         stored: list[Event] = []
         for ne in events:
             ev = Event(**asdict(ne))
@@ -52,6 +64,8 @@ class Pipeline:
         for ev in sorted(stored, key=lambda e: e.ts):
             candidates = self._rule_hits(ev) + self.correlator.run(db, ev)
             new_alerts += self._persist_alerts(db, candidates)
+        if batch:
+            batch.events, batch.alerts = len(stored), len(new_alerts)
         db.commit()
 
         for alert, incident_created in new_alerts:
@@ -62,6 +76,22 @@ class Pipeline:
         if stored:
             self.publish("events", {"count": len(stored)})
         return {"events": len(stored), "alerts": len(new_alerts)}
+
+    def _claim_batch(self, db: Session, batch_id: str
+                     ) -> tuple[ReceivedBatch | None, ReceivedBatch | None]:
+        """Reserva o lote na mesma transação dos eventos. Devolve (novo, já gravado)."""
+        if previous := db.get(ReceivedBatch, batch_id):
+            return None, previous
+        db.execute(delete(ReceivedBatch).where(ReceivedBatch.received_at < utcnow() - BATCH_MEMORY))
+        batch = ReceivedBatch(id=batch_id)
+        db.add(batch)
+        try:
+            db.flush()
+        except IntegrityError:
+            # O mesmo lote chegou por outra conexão, que gravou primeiro.
+            db.rollback()
+            return None, db.get_one(ReceivedBatch, batch_id)
+        return batch, None
 
     def _rule_hits(self, ev: Event) -> list[AlertCandidate]:
         data = {

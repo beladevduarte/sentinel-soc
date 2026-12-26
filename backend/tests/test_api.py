@@ -1,4 +1,8 @@
-from conftest import INGEST, ssh_fail, ssh_ok
+import pytest
+from fastapi.testclient import TestClient
+
+from conftest import INGEST, make_settings, ssh_fail, ssh_ok
+from sentinel.main import create_app
 
 
 def seed_attack(client, ip="203.0.113.7"):
@@ -109,3 +113,86 @@ def test_rules_catalog(client):
     rules = client.get("/api/v1/rules").json()
     kinds = {r["kind"] for r in rules}
     assert kinds == {"assinatura", "correlação", "anomalia"}
+
+
+def ingest(client, **batch):
+    return client.post("/api/v1/ingest", json=batch, headers=INGEST)
+
+
+def test_one_hostile_line_does_not_stop_the_batch(client):
+    # Qualquer visitante escolhe o usuário que o nginx grava no log.
+    hostile = (f'203.0.113.50 - {"a" * 5000} [17/Dec/2026:10:00:00 +0000] '
+               '"GET / HTTP/1.1" 200 1 "-" "-"')
+    normal = '203.0.113.51 - - [17/Dec/2026:10:00:01 +0000] "GET / HTTP/1.1" 200 1 "-" "-"'
+    bad_date = normal.replace("17/Dec", "99/Dec")
+    r = ingest(client, format="nginx", host="web-01", lines=[hostile, bad_date, normal])
+    assert r.status_code == 200, r.text
+    assert (r.json()["events"], r.json()["skipped"]) == (2, 1)
+
+
+def test_null_byte_and_malformed_records(client):
+    r = ingest(client, format="generic", records=[
+        {"user": "a\x00b", "message": "x\x00y"}, {"ts": "ontem"}])
+    assert r.status_code == 200, r.text
+    assert (r.json()["events"], r.json()["skipped"]) == (1, 1)
+    assert client.get("/api/v1/events").json()[0]["user"] == "ab"
+
+
+def test_impossible_date_is_skipped(client):
+    r = ingest(client, format="syslog", lines=["Foo 99 10:00:00 web-01 sshd[1]: x",
+                                                ssh_ok("10.0.0.2", "ana")])
+    assert (r.json()["events"], r.json()["skipped"]) == (1, 1)
+
+
+def test_resent_batch_is_stored_once(client):
+    lines = [ssh_fail("203.0.113.7", "root") for _ in range(6)]
+    first = ingest(client, format="syslog", lines=lines, batch_id="lote-1").json()
+    again = ingest(client, format="syslog", lines=lines, batch_id="lote-1").json()
+    assert first["duplicate"] is False
+    assert again["duplicate"] is True
+    assert len(client.get("/api/v1/events").json()) == 6
+    # 12 falhas passariam do limite: o reenvio não pode virar um ataque de força bruta
+    assert client.get("/api/v1/alerts", params={"rule_id": "COR-001"}).json() == []
+
+
+def test_wazuh_with_unexpected_shape_is_422(client):
+    r = client.post("/api/v1/ingest/wazuh", headers=INGEST, json={"rule": "texto"})
+    assert r.status_code == 422
+
+
+def test_token_outside_ascii_is_401(client):
+    r = client.get("/api/v1/alerts", headers={"Authorization": "Bearer senhaé".encode("latin-1")})
+    assert r.status_code == 401
+
+
+def test_personal_token_signs_the_history(database):
+    app = create_app(make_settings(analyst_token="", analyst_tokens=["ana:t-ana", "bruno:t-bruno"]),
+                     database)
+    with TestClient(app) as c:
+        assert c.get("/api/v1/alerts").status_code == 401
+        c.headers.update({"Authorization": "Bearer t-ana", "X-Analyst": "bruno"})
+        assert c.get("/api/v1/me").json() == {"name": "ana"}
+        seed_attack(c)
+        inc = c.get("/api/v1/incidents").json()[0]
+        note = c.post(f"/api/v1/incidents/{inc['id']}/notes", json={"text": "vi"}).json()
+        assert note["author"] == "ana"
+
+
+def test_malformed_personal_tokens_do_not_start():
+    with pytest.raises(ValueError):
+        make_settings(analyst_tokens=["so-o-token"])
+
+
+def test_report_neutralizes_log_content(client):
+    lines = ["Dec 17 10:00:00 web-01 sudo: eve : TTY=pts/0 ; PWD=/ ; USER=root ; "
+             "COMMAND=/bin/bash -c '[clique](http://malicioso.example) <img src=x> |'"]
+    ingest(client, format="syslog", lines=lines)
+    inc = client.get("/api/v1/incidents").json()[0]
+    report = client.get(f"/api/v1/incidents/{inc['id']}/report").text
+    assert "malicioso.example" in report
+    assert " [clique]" not in report and "'[clique]" not in report
+    assert "<img" not in report
+
+
+def test_ready_checks_the_database(client):
+    assert client.get("/health/ready").json() == {"status": "ok"}

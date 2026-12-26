@@ -142,13 +142,21 @@ com o mapeamento ATT&CK que o próprio Wazuh já faz.
 ## Segurança da própria ferramenta
 
 - Tokens separados para coletores e analistas, comparados em tempo constante.
+- Token por pessoa (`SENTINEL_ANALYST_TOKENS=ana:...,bruno:...`): o histórico do
+  incidente registra o dono do token. Com o token único, o nome é o que cada
+  pessoa informa ao entrar.
+- O conteúdo do log é tratado como entrada hostil. Um campo maior que a coluna é
+  cortado e marcado, e uma linha malformada é descartada sozinha. Sem isso, um
+  visitante do site poderia parar a coleta com um único registro no log do nginx.
+- Texto de log não vira link nem HTML no relatório em Markdown.
 - O stream do painel não leva o token na URL: o painel troca o token por um
   ticket de uso único que expira em 30 s (o `EventSource` do navegador não
   envia cabeçalhos, e URL com segredo acaba em log de proxy).
 - Token do analista guardado em `sessionStorage`, não em `localStorage`.
 - Container da API roda com usuário sem privilégio; nginx com CSP e
   `X-Frame-Options`.
-- Lotes de ingestão limitados a 5.000 itens.
+- Lotes de ingestão limitados a 5.000 itens. Cada lote do agente tem um identificador,
+  e o reenvio depois de uma queda de rede não conta os eventos duas vezes.
 
 ## Testes
 
@@ -157,7 +165,7 @@ cd backend && python -m pytest -q
 cd frontend && npx ng test --watch=false
 ```
 
-O CI roda os testes, o lint (ruff com regras de segurança do Bandit) e um teste
+O CI roda os testes em SQLite e em PostgreSQL, o lint (ruff com regras de segurança do Bandit) e um teste
 de fumaça que sobe a API contra um PostgreSQL de verdade, executa o simulador e
 confere se o ataque virou incidente crítico.
 
@@ -166,6 +174,14 @@ confere se o ataque virou incidente crítico.
 O painel publicado no GitHub Pages não tem servidor. As respostas foram gravadas da API por `backend/tools/gravar_demo.py`, que roda o simulador contra a aplicação real, e os horários são trazidos para agora. Para rodar localmente: `cd frontend && npx ng serve --configuration demo`.
 
 ## Limitações conhecidas
+
+- O syslog antigo (`Dec 17 10:01:02`) não informa o fuso. O agente envia o do
+  servidor; quem chama a API direto precisa mandar `utc_offset_min`, senão a hora é
+  lida como UTC.
+- Se o agente reiniciar com um lote sem confirmação, as linhas são lidas de novo e
+  podem se repetir.
+- Os tickets e os alertas ao vivo ficam na memória da API: com mais de uma réplica,
+  o painel precisa de afinidade de sessão ou de um barramento compartilhado.
 
 - A geolocalização usa um CSV com faixas de demonstração. Em produção, troque
   por uma exportação do GeoLite2 no mesmo formato (`SENTINEL_GEOIP_FILE`).

@@ -18,6 +18,7 @@ services:
       SENTINEL_DATABASE_URL: postgresql+psycopg://sentinel:${POSTGRES_PASSWORD:-sentinel}@db:5432/sentinel
       SENTINEL_INGEST_TOKEN: ${SENTINEL_INGEST_TOKEN:?defina no .env}
       SENTINEL_ANALYST_TOKEN: ${SENTINEL_ANALYST_TOKEN:?defina no .env}
+      SENTINEL_ANALYST_TOKENS: ${SENTINEL_ANALYST_TOKENS:-}
       SENTINEL_CORS: http://localhost:4200
     depends_on:
       db:
