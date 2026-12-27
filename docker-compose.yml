@@ -24,13 +24,13 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
   web:
     build: ./frontend
     depends_on: [api]
     ports:
-      - "4200:80"
+      - "127.0.0.1:4200:80"
 
   # Wazuh manager opcional: docker compose --profile wazuh up
   # Os agentes Wazuh das máquinas apontam para a porta 1514; os alertas de nível
