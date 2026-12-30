@@ -22,10 +22,13 @@ TRANSITIONS = {
 }
 CLOSED = {"resolved", "false_positive"}
 
-# Ordem das táticas na cadeia do ATT&CK, usada para perceber progressão do ataque.
+# Ordem das táticas no ATT&CK, usada para perceber progressão do ataque.
+# A v19 dividiu "defense-evasion" em "stealth" e "defense-impairment". O nome antigo
+# continua na lista para ordenar incidentes gravados antes da mudança.
 KILL_CHAIN = [
     "reconnaissance", "resource-development", "initial-access", "execution", "persistence",
-    "privilege-escalation", "defense-evasion", "credential-access", "discovery",
+    "privilege-escalation", "defense-evasion", "stealth", "defense-impairment",
+    "credential-access", "discovery",
     "lateral-movement", "collection", "command-and-control", "exfiltration", "impact",
 ]
 
