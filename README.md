@@ -64,6 +64,8 @@ de uma réplica recebendo eventos.
 
 ## Catálogo de detecções
 
+IDs e táticas conferidos com o ATT&CK v20.2 (dezembro de 2026).
+
 | ID | Detecção | ATT&CK |
 |---|---|---|
 | COR-001 | Força bruta: 10 falhas do mesmo IP em 5 min | T1110.001 |
@@ -74,7 +76,7 @@ de uma réplica recebendo eventos.
 | ANM-001 | Primeiro acesso do usuário a partir de um IP (após 10 logins de histórico) | T1078 |
 | ANM-002 | Volume do host com z-score ≥ 4 sobre as últimas 24 h | — |
 | LNX-001..006 | Root via SSH, conta criada, grupo privilegiado, shell via sudo, sudo negado, `curl \| sh` | T1078.003, T1136.001, T1098, T1548.003, T1059.004 |
-| WIN-001..006 | Log de auditoria apagado, conta criada, admin adicionado, PowerShell codificado, serviço instalado, RDP externo | T1070.001, T1136.001, T1098, T1059.001, T1543.003, T1021.001 |
+| WIN-001..006 | Log de auditoria apagado, conta criada, admin adicionado, PowerShell codificado, serviço instalado, RDP externo | T1685.005, T1136.001, T1098, T1059.001, T1543.003, T1021.001 |
 | WEB-001..004 | Scanner (sqlmap, nuclei...), SQL injection, path traversal, painel administrativo exposto | T1595, T1190 |
 | WZH-001..002 | Alerta do Wazuh nível 12+, integridade de arquivo em diretórios do sistema | — |
 

@@ -34,7 +34,10 @@ export const TACTIC_LABEL: Record<string, string> = {
   execution: 'Execução',
   persistence: 'Persistência',
   'privilege-escalation': 'Escalada de privilégio',
+  // Nome usado até o ATT&CK v18; ainda aparece em incidentes antigos.
   'defense-evasion': 'Evasão de defesa',
+  stealth: 'Ocultação',
+  'defense-impairment': 'Sabotagem de defesas',
   'credential-access': 'Acesso a credenciais',
   discovery: 'Descoberta',
   'lateral-movement': 'Movimento lateral',
